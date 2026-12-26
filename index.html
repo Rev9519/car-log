@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스마트 차계부 - 실시간 클라우드 동기화</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Roboto', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Firebase Compat SDK (Firestore) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        .dark ::-webkit-scrollbar-thumb { background: #475569; }
+
+        @keyframes scanLine {
+            0% { top: 0%; opacity: 0.3; }
+            50% { top: 96%; opacity: 1; }
+            100% { top: 0%; opacity: 0.3; }
+        }
+        .scan-line { animation: scanLine 2s ease-in-out infinite; }
+
+        @keyframes highlightPulse {
+            0% { box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.6); background-color: rgba(59, 130, 246, 0.12); }
+            100% { box-shadow: 0 0 0 0px rgba(59, 130, 246, 0); }
+        }
+        .ai-extracted {
+            animation: highlightPulse 2s ease-out forwards;
+            border-color: #3b82f6 !important;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 min-h-screen flex flex-col">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
+                    <i data-lucide="fuel" class="w-5 h-5"></i>
+                </div>
+                <div class="truncate">
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight leading-none truncate">스마트 차계부</h1>
+                    <p id="syncStatusText" class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">로컬 저장 모드 · API 설정에서 클라우드 연동 가능</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+                <button id="openSettingsBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs sm:text-sm font-bold shadow-sm transition active:scale-[0.98] whitespace-nowrap">
+                    <span>⚙️ 설정</span>
+                    <span id="apiStatusDot" class="w-2 h-2 rounded-full bg-red-400 dark:bg-red-700" title="API 키 상태"></span>
+                </button>
+                <button id="themeToggleBtn" type="button" aria-label="테마 전환" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+                    <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+                    <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 space-y-6">
+
+        <!-- Real-time KPI Summary Cards -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1.5">
+                    <span>총 지출액</span>
+                    <i data-lucide="wallet" class="w-4 h-4 text-blue-500"></i>
+                </div>
+                <div id="kpiTotalSpent" class="text-xl sm:text-2xl font-bold tracking-tight">0원</div>
+                <p id="kpiTotalCount" class="text-xs text-slate-500 dark:text-slate-400 mt-1">전체 0건 기록</p>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1.5">
+                    <span>총 주유량</span>
+                    <i data-lucide="droplet" class="w-4 h-4 text-amber-500"></i>
+                </div>
+                <div id="kpiTotalLiters" class="text-xl sm:text-2xl font-bold tracking-tight">0.0 L</div>
+                <p id="kpiFuelSpentSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">주유비 0원</p>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1.5">
+                    <span>평균 연비</span>
+                    <i data-lucide="gauge" class="w-4 h-4 text-emerald-500"></i>
+                </div>
+                <div id="kpiAvgEfficiency" class="text-xl sm:text-2xl font-bold tracking-tight">- km/L</div>
+                <p id="kpiEfficiencySub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">풀 주유 2건 이상 기준</p>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1.5">
+                    <span>평균 리터당 단가</span>
+                    <i data-lucide="trending-up" class="w-4 h-4 text-rose-500"></i>
+                </div>
+                <div id="kpiAvgUnitPrice" class="text-xl sm:text-2xl font-bold tracking-tight">- 원/L</div>
+                <p id="kpiLatestOdo" class="text-xs text-slate-500 dark:text-slate-400 mt-1">최근 주행거리: -</p>
+            </div>
+        </section>
+
+        <!-- Receipt OCR & Entry Form Grid -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Left: OCR Upload Area -->
+            <div class="lg:col-span-5 flex flex-col gap-4">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex-1 flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400">
+                                <i data-lucide="scan-line" class="w-4 h-4"></i>
+                            </span>
+                            <h2 class="text-base font-bold">영수증 AI 자동 인식</h2>
+                        </div>
+                        <span id="ocrModelBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">gemini-3.5-flash-lite</span>
+                    </div>
+
+                    <div id="ocrDropZone" class="flex-1 min-h-[220px] border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-500 rounded-2xl p-4 flex flex-col items-center justify-center text-center cursor-pointer transition bg-slate-50/70 dark:bg-slate-800/30 relative overflow-hidden">
+                        <input id="receiptFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" class="hidden">
+
+                        <div id="ocrPlaceholder" class="space-y-3 py-4">
+                            <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/25">
+                                <i data-lucide="camera" class="w-7 h-7"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold">주유 영수증 사진 올리기</p>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">클릭 또는 드래그 앤 드롭 (JPG, PNG, WebP)</p>
+                                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">대용량 사진은 자동으로 리사이징/압축 후 분석합니다.</p>
+                            </div>
+                        </div>
+
+                        <div id="ocrPreviewBox" class="hidden w-full h-full flex items-center justify-center relative">
+                            <img id="ocrPreviewImg" src="" alt="영수증 미리보기" class="max-h-60 w-auto rounded-xl object-contain shadow-sm">
+                            <button id="clearPreviewBtn" type="button" class="absolute top-1 right-1 p-1.5 rounded-full bg-slate-900/80 text-white hover:bg-red-600 transition" title="이미지 지우기">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                            <div id="ocrLoadingOverlay" class="hidden absolute inset-0 rounded-xl bg-slate-950/75 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-4">
+                                <div class="w-full h-1 bg-blue-400 shadow-[0_0_16px_#60a5fa] absolute scan-line"></div>
+                                <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-400 mb-2"></i>
+                                <p class="text-sm font-bold">Gemini AI가 영수증을 분석 중...</p>
+                                <p class="text-xs text-slate-300 mt-1">날짜, 주유소, 유종, 리터, 단가, 총액 추출</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="ocrErrorBanner" class="hidden mt-3 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 text-xs space-y-1">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center gap-1.5 font-bold text-red-700 dark:text-red-300">
+                                <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+                                <span id="ocrErrorTitle">영수증 인식 오류</span>
+                            </div>
+                            <button id="closeErrorBannerBtn" type="button" class="text-red-500 hover:text-red-700">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <p id="ocrErrorMessage" class="leading-relaxed break-all whitespace-pre-wrap"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Expense Entry Form -->
+            <div class="lg:col-span-7">
+                <form id="expenseForm" class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                        <div class="flex items-center gap-2">
+                            <span id="formIconBox" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400">
+                                <i data-lucide="pen-line" class="w-4 h-4"></i>
+                            </span>
+                            <h2 id="formHeading" class="text-base font-bold">지출 기록 입력</h2>
+                        </div>
+                        <button id="resetFormBtn" type="button" class="text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition">초기화</button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">카테고리 *</label>
+                            <select id="fieldCategory" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 outline-none text-sm font-medium transition">
+                                <option value="주유">⛽ 주유</option>
+                                <option value="정비">🔧 정비</option>
+                                <option value="세차">🧼 세차</option>
+                                <option value="보험">🛡️ 보험</option>
+                                <option value="통행료">🛣️ 통행료</option>
+                                <option value="주차">🅿️ 주차</option>
+                                <option value="기타">📝 기타</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">날짜 *</label>
+                            <input type="date" id="fieldDate" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 outline-none text-sm transition">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label id="stationLabel" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">주유소명 (선택)</label>
+                        <input type="text" id="fieldStation" placeholder="예: GS칼텍스 양산주유소 (선택)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 outline-none text-sm transition">
+                    </div>
+
+                    <div id="fuelFieldsGroup" class="space-y-3 p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">유종</label>
+                                <select id="fieldFuelType" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-blue-500 outline-none text-sm font-medium">
+                                    <option value="고급유" selected>고급유</option>
+                                    <option value="일반유">일반유</option>
+                                    <option value="경유">경유</option>
+                                    <option value="전기">전기</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">리터당 단가 (원)</label>
+                                <input type="number" id="fieldUnitPrice" min="0" step="1" placeholder="1850" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-blue-500 outline-none text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">주유량 (L / kWh)</label>
+                                <input type="number" id="fieldLiters" min="0" step="0.01" placeholder="45.20" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-blue-500 outline-none text-sm">
+                            </div>
+                        </div>
+
+                        <label class="inline-flex items-center gap-2 cursor-pointer select-none pt-0.5">
+                            <input type="checkbox" id="fieldIsFull" checked class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                            <span class="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200">풀 주유(가득)</span>
+                            <span class="text-[11px] text-slate-500 dark:text-slate-400">체크 시 풀 주유 기준 연비 계산 포인트로 사용됩니다</span>
+                        </label>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">총 결제금액 (원) *</label>
+                            <input type="number" id="fieldTotalCost" required min="0" step="1" placeholder="83620" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 outline-none text-sm font-bold transition">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">누적 주행거리 (km)</label>
+                            <input type="number" id="fieldOdometer" min="0" step="1" placeholder="예: 45230" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 outline-none text-sm transition">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">메모 (선택)</label>
+                        <input type="text" id="fieldMemo" placeholder="정비 내역, 주유 특이사항 등" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 outline-none text-sm transition">
+                    </div>
+
+                    <div class="pt-1 flex justify-end gap-2">
+                        <button id="submitBtn" type="submit" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-sm font-bold shadow-md shadow-blue-500/25 transition">
+                            <i data-lucide="save" class="w-4 h-4"></i>
+                            <span id="submitBtnText">차계부에 저장하기</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- Monthly Fuel Efficiency Section -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                <div>
+                    <h3 class="text-base font-bold flex items-center gap-2">
+                        <i data-lucide="gauge" class="w-4 h-4 text-emerald-500"></i>
+                        <span>월별 평균 연비 (풀 주유 기준)</span>
+                    </h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">풀 주유(가득) 체크된 기록과 다음 풀 주유 기록 사이의 거리 ÷ 그 사이 모든 주유량(부분 주유 포함) 합계로 계산합니다.</p>
+                </div>
+            </div>
+
+            <div id="efficiencyEmptyState" class="hidden py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                주행거리가 입력되고 <strong>풀 주유</strong>가 체크된 주유 기록이 2건 이상 있으면 월별 평균 연비가 자동으로 계산됩니다.
+            </div>
+
+            <div id="efficiencyContent" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div class="lg:col-span-7 h-56 relative">
+                    <canvas id="efficiencyChart"></canvas>
+                </div>
+                <div class="lg:col-span-5 overflow-x-auto border border-slate-200/70 dark:border-slate-800 rounded-xl">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 text-xs font-semibold border-b border-slate-200/80 dark:border-slate-800">
+                                <th class="py-2.5 px-3">월</th>
+                                <th class="py-2.5 px-3 text-right">구간 거리</th>
+                                <th class="py-2.5 px-3 text-right">사용 주유량</th>
+                                <th class="py-2.5 px-3 text-right">평균 연비</th>
+                            </tr>
+                        </thead>
+                        <tbody id="efficiencyTableBody" class="divide-y divide-slate-200/70 dark:divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Charts Section -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                <h3 class="text-base font-bold mb-1">월별 지출 현황</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">최근 6개월 주유비 및 일반 유지비 추이</p>
+                <div class="h-64 relative">
+                    <canvas id="monthlyChart"></canvas>
+                </div>
+            </div>
+            <div class="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                <h3 class="text-base font-bold mb-1">카테고리별 지출 비중</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">누적 지출 비율</p>
+                <div class="h-64 relative flex items-center justify-center">
+                    <canvas id="categoryChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- History Table & Inline Editing Toolbar -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-base font-bold">지출 기록 내역</h3>
+                    <p id="historyCountLabel" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">표시된 기록 0건</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <input type="text" id="searchInput" placeholder="상호/메모 검색..." class="px-3 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800 border-0 focus:ring-2 focus:ring-blue-500 outline-none w-40 sm:w-48">
+                    <select id="filterCategory" class="px-3 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800 border-0 focus:ring-2 focus:ring-blue-500 outline-none">
+                        <option value="all">전체 카테고리</option>
+                        <option value="주유">주유</option>
+                        <option value="정비">정비</option>
+                        <option value="세차">세차</option>
+                        <option value="보험">보험</option>
+                        <option value="통행료">통행료</option>
+                        <option value="주차">주차</option>
+                        <option value="기타">기타</option>
+                    </select>
+                    <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60 transition">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        <span>CSV(엑셀)</span>
+                    </button>
+                    <button id="exportJsonBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>JSON 백업</span>
+                    </button>
+                    <label for="importJsonInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        <span>JSON 복원</span>
+                        <input id="importJsonInput" type="file" accept="application/json,.json" class="hidden">
+                    </label>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 text-xs font-semibold border-b border-slate-200/80 dark:border-slate-800">
+                            <th class="py-3 px-4 whitespace-nowrap">날짜</th>
+                            <th class="py-3 px-4 whitespace-nowrap">카테고리</th>
+                            <th class="py-3 px-4 whitespace-nowrap">상호 / 주유소</th>
+                            <th class="py-3 px-4 whitespace-nowrap">상세 (유종/단가/량/메모)</th>
+                            <th class="py-3 px-4 text-center whitespace-nowrap">풀 주유</th>
+                            <th class="py-3 px-4 text-right whitespace-nowrap">주행거리</th>
+                            <th class="py-3 px-4 text-right whitespace-nowrap">결제금액</th>
+                            <th class="py-3 px-4 text-center whitespace-nowrap">관리</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTableBody" class="divide-y divide-slate-200/70 dark:divide-slate-800 text-sm"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- Settings Modal (Gemini API + Firebase Sync) -->
+    <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto border border-slate-200 dark:border-slate-800 shadow-2xl">
+            <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-white dark:bg-slate-900 z-10">
+                <h3 class="text-base font-bold">⚙️ API 및 클라우드 동기화 설정</h3>
+                <button id="closeSettingsBtn" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-5 space-y-6">
+                <!-- Section 1: Gemini API -->
+                <div class="space-y-3">
+                    <h4 class="text-sm font-bold text-blue-600 dark:text-blue-400">1. Gemini API 설정 (영수증 OCR)</h4>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Gemini API Key</label>
+                        <div class="relative">
+                            <input type="password" id="apiKeyInput" placeholder="AIzaSy..." class="w-full pr-10 pl-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-blue-500 outline-none text-sm font-mono">
+                            <button id="toggleApiKeyVisBtn" type="button" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                                <i data-lucide="eye" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">사용 모델 선택</label>
+                        <select id="modelSelect" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-blue-500 outline-none text-sm font-medium">
+                            <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (권장 · 최신)</option>
+                            <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+                            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+                            <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                            <option value="custom">직접 입력...</option>
+                        </select>
+                    </div>
+                    <div id="customModelWrapper" class="hidden">
+                        <input type="text" id="customModelInput" placeholder="예: gemini-3.5-flash-lite" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono">
+                    </div>
+                    <div id="testResultBox" class="hidden p-3 rounded-xl text-xs font-medium break-all whitespace-pre-wrap"></div>
+                    <div class="flex items-center justify-end gap-2">
+                        <button id="clearApiKeyBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition">키 삭제</button>
+                        <button id="testApiBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 transition">연결 테스트</button>
+                        <button id="saveApiBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition">API 저장</button>
+                    </div>
+                </div>
+
+                <hr class="border-slate-200 dark:border-slate-800">
+
+                <!-- Section 2: Firebase Cloud Sync -->
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-sm font-bold text-emerald-600 dark:text-emerald-400">2. Firebase 클라우드 실시간 동기화</h4>
+                        <span id="fbBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">미연결</span>
+                    </div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                        Firebase 콘솔 → 웹 앱 설정의 <code>firebaseConfig</code> 객체(<code>{ ... }</code>)를 붙여넣으면 PC와 폰의 기록이 실시간으로 자동 연동됩니다.
+                    </p>
+                    <textarea id="firebaseConfigInput" rows="6" placeholder='{
+  "apiKey": "...",
+  "authDomain": "...",
+  "projectId": "...",
+  "storageBucket": "...",
+  "messagingSenderId": "...",
+  "appId": "..."
+}' class="w-full p-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-emerald-500 outline-none text-xs font-mono"></textarea>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <button id="uploadLocalToCloudBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-amber-100 hover:bg-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 transition">
+                            로컬 기록 클라우드로 올리기
+                        </button>
+                        <div class="flex items-center gap-2">
+                            <button id="disconnectFbBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition">연결 해제</button>
+                            <button id="saveFbBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition">연결 및 저장</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        // ========================
+        // State & Storage Keys
+        // ========================
+        const STORAGE_KEY_RECORDS = 'smart_car_logbook_records_v1';
+        const STORAGE_KEY_API_KEY = 'gemini_api_key';
+        const STORAGE_KEY_MODEL = 'gemini_model';
+        const STORAGE_KEY_THEME = 'smart_car_logbook_theme';
+        const STORAGE_KEY_FB_CONFIG = 'smart_car_logbook_fb_config';
+        const FB_COLLECTION = 'smart_car_logbook';
+
+        let records = [];
+        let inlineEditingId = null;
+        let monthlyChart = null;
+        let categoryChart = null;
+        let efficiencyChart = null;
+
+        let db = null;
+        let unsubscribeSnapshot = null;
+
+        // Helpers
+        const getVal = (id, fallback = '') => {
+            const el = document.getElementById(id);
+            return el ? el.value : fallback;
+        };
+        const setVal = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.value = val ?? '';
+        };
+        const fmtNum = (n) => Number(n || 0).toLocaleString('ko-KR');
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            const styles = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-red-600 text-white',
+                warning: 'bg-amber-500 text-slate-950',
+                info: 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+            };
+            el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-sm font-semibold transition-all duration-300 translate-y-2 opacity-0 max-w-sm ${styles[type] || styles.info}`;
+            el.textContent = message;
+            container.appendChild(el);
+            requestAnimationFrame(() => el.classList.remove('translate-y-2', 'opacity-0'));
+            setTimeout(() => {
+                el.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => el.remove(), 300);
+            }, 3500);
+        }
+
+        function showOcrError(title, message) {
+            document.getElementById('ocrErrorTitle').textContent = title;
+            document.getElementById('ocrErrorMessage').textContent = message;
+            document.getElementById('ocrErrorBanner').classList.remove('hidden');
+        }
+        function hideOcrError() {
+            document.getElementById('ocrErrorBanner').classList.add('hidden');
+        }
+
+        function getSavedApiKey() { return (localStorage.getItem(STORAGE_KEY_API_KEY) || '').trim(); }
+        function getSavedModel() { return (localStorage.getItem(STORAGE_KEY_MODEL) || 'gemini-3.5-flash-lite').trim() || 'gemini-3.5-flash-lite'; }
+        function getSelectedModelValue() {
+            const sel = document.getElementById('modelSelect');
+            return sel.value === 'custom' ? document.getElementById('customModelInput').value.trim() : sel.value;
+        }
+        function syncCustomModelVisibility() {
+            document.getElementById('customModelWrapper').classList.toggle('hidden', document.getElementById('modelSelect').value !== 'custom');
+        }
+        function updateApiStatusUI() {
+            const hasKey = Boolean(getSavedApiKey());
+            const dot = document.getElementById('apiStatusDot');
+            dot.className = hasKey ? 'w-2 h-2 rounded-full bg-emerald-400 dark:bg-emerald-950' : 'w-2 h-2 rounded-full bg-red-400 dark:bg-red-700';
+            document.getElementById('ocrModelBadge').textContent = getSavedModel();
+        }
+        function updateSyncUI(connected, label = '') {
+            const statusText = document.getElementById('syncStatusText');
+            const badge = document.getElementById('fbBadge');
+            if (connected) {
+                statusText.textContent = label || '☁️ 클라우드 실시간 동기화 중 (PC·폰 연동됨)';
+                statusText.className = 'text-[11px] sm:text-xs text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5 truncate';
+                badge.textContent = '연결됨';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300';
+            } else {
+                statusText.textContent = '로컬 저장 모드 · 설정에서 클라우드 연동 가능';
+                statusText.className = 'text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate';
+                badge.textContent = '미연결';
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500';
+            }
+        }
+
+        // Theme
+        function initTheme() {
+            const saved = localStorage.getItem(STORAGE_KEY_THEME);
+            if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+            }
+        }
+        document.getElementById('themeToggleBtn').addEventListener('click', () => {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem(STORAGE_KEY_THEME, document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+            renderCharts();
+        });
+
+        // ========================
+        // Firebase Sync & Local Persistence
+        // ========================
+        function sortRecords() {
+            records.sort((a, b) => {
+                const d = (b.date || '').localeCompare(a.date || '');
+                return d !== 0 ? d : (b.createdAt || 0) - (a.createdAt || 0);
+            });
+        }
+        function loadLocalRecords() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_RECORDS);
+                records = raw ? JSON.parse(raw) : [];
+                if (!Array.isArray(records)) records = [];
+            } catch (e) { records = []; }
+            sortRecords();
+        }
+        function saveLocalCache() {
+            localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(records));
+        }
+
+        function parseFirebaseConfig(raw) {
+            const trimmed = raw.trim();
+            if (!trimmed) return null;
+            // Allow both strict JSON and JS object literal copied from Firebase console
+            try {
+                return JSON.parse(trimmed);
+            } catch (_) {
+                const cleaned = trimmed
+                    .replace(/^[^{\[]*/, '')
+                    .replace(/;?\s*$/, '')
+                    .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+                    .replace(/'/g, '"')
+                    .replace(/,\s*}/g, '}');
+                return JSON.parse(cleaned);
+            }
+        }
+
+        function initFirebaseFromStorage() {
+            const raw = localStorage.getItem(STORAGE_KEY_FB_CONFIG);
+            if (!raw) {
+                db = null;
+                updateSyncUI(false);
+                loadLocalRecords();
+                renderAll();
+                return;
+            }
+            try {
+                const cfg = JSON.parse(raw);
+                if (!cfg || !cfg.projectId) throw new Error('projectId가 없습니다.');
+                if (firebase.apps.length) {
+                    const existing = firebase.apps[0];
+                    if (existing.options.projectId !== cfg.projectId) {
+                        existing.delete().then(() => connectFirestore(cfg));
+                        return;
+                    }
+                    db = firebase.firestore();
+                } else {
+                    firebase.initializeApp(cfg);
+                    db = firebase.firestore();
+                }
+                subscribeFirestore();
+            } catch (err) {
+                console.error('Firebase init error:', err);
+                db = null;
+                updateSyncUI(false);
+                loadLocalRecords();
+                renderAll();
+            }
+        }
+
+        function connectFirestore(cfg) {
+            firebase.initializeApp(cfg);
+            db = firebase.firestore();
+            subscribeFirestore();
+        }
+
+        function subscribeFirestore() {
+            if (unsubscribeSnapshot) unsubscribeSnapshot();
+            updateSyncUI(true, '☁️ 클라우드 연결 중...');
+            unsubscribeSnapshot = db.collection(FB_COLLECTION).onSnapshot(
+                (snapshot) => {
+                    const cloudRecords = [];
+                    snapshot.forEach(doc => cloudRecords.push({ id: doc.id, ...doc.data() }));
+                    records = cloudRecords;
+                    sortRecords();
+                    saveLocalCache(); // Keep offline backup copy
+                    updateSyncUI(true, `☁️ 클라우드 실시간 동기화 중 (${records.length}건)`);
+                    renderAll();
+                },
+                (err) => {
+                    console.error('Firestore listener error:', err);
+                    updateSyncUI(false);
+                    showToast('클라우드 동기화 오류: Firestore 보안 규칙을 확인해 주세요.', 'error');
+                }
+            );
+        }
+
+        async function upsertRecord(record) {
+            if (db) {
+                await db.collection(FB_COLLECTION).doc(record.id).set(record);
+            } else {
+                const idx = records.findIndex(r => r.id === record.id);
+                if (idx >= 0) records[idx] = record;
+                else records.unshift(record);
+                sortRecords();
+                saveLocalCache();
+                renderAll();
+            }
+        }
+
+        async function removeRecord(id) {
+            if (db) {
+                await db.collection(FB_COLLECTION).doc(id).delete();
+            } else {
+                records = records.filter(r => r.id !== id);
+                saveLocalCache();
+                renderAll();
+            }
+        }
+
+        // Settings Modal
+        const settingsModal = document.getElementById('settingsModal');
+        const apiKeyInput = document.getElementById('apiKeyInput');
+        const modelSelect = document.getElementById('modelSelect');
+        const customModelInput = document.getElementById('customModelInput');
+        const testResultBox = document.getElementById('testResultBox');
+        const fbConfigInput = document.getElementById('firebaseConfigInput');
+        const PRESET_MODELS = ['gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+
+        function openSettingsModal() {
+            apiKeyInput.value = getSavedApiKey();
+            const savedModel = getSavedModel();
+            if (PRESET_MODELS.includes(savedModel)) {
+                modelSelect.value = savedModel;
+                customModelInput.value = '';
+            } else {
+                modelSelect.value = 'custom';
+                customModelInput.value = savedModel;
+            }
+            syncCustomModelVisibility();
+            fbConfigInput.value = localStorage.getItem(STORAGE_KEY_FB_CONFIG) || '';
+            testResultBox.classList.add('hidden');
+            settingsModal.classList.remove('hidden');
+            settingsModal.classList.add('flex');
+        }
+        function closeSettingsModal() {
+            settingsModal.classList.add('hidden');
+            settingsModal.classList.remove('flex');
+        }
+        modelSelect.addEventListener('change', () => {
+            syncCustomModelVisibility();
+            if (modelSelect.value === 'custom') customModelInput.focus();
+        });
+        document.getElementById('openSettingsBtn').addEventListener('click', openSettingsModal);
+        document.getElementById('closeSettingsBtn').addEventListener('click', closeSettingsModal);
+        settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettingsModal(); });
+        document.getElementById('toggleApiKeyVisBtn').addEventListener('click', () => {
+            apiKeyInput.type = apiKeyInput.type === 'password' ? 'text' : 'password';
+        });
+        document.getElementById('saveApiBtn').addEventListener('click', () => {
+            const key = apiKeyInput.value.trim();
+            const model = getSelectedModelValue();
+            if (!model) { showToast('모델명을 입력해 주세요.', 'warning'); return; }
+            if (key) localStorage.setItem(STORAGE_KEY_API_KEY, key);
+            else localStorage.removeItem(STORAGE_KEY_API_KEY);
+            localStorage.setItem(STORAGE_KEY_MODEL, model);
+            updateApiStatusUI();
+            showToast(`API 설정이 저장되었습니다 (${model})`, 'success');
+        });
+        document.getElementById('clearApiKeyBtn').addEventListener('click', () => {
+            localStorage.removeItem(STORAGE_KEY_API_KEY);
+            apiKeyInput.value = '';
+            updateApiStatusUI();
+            showToast('저장된 API 키가 삭제되었습니다.', 'info');
+        });
+        document.getElementById('testApiBtn').addEventListener('click', async () => {
+            const key = apiKeyInput.value.trim();
+            const model = getSelectedModelValue();
+            if (!key || !model) {
+                testResultBox.className = 'p-3 rounded-xl text-xs font-medium bg-red-50 text-red-700 border border-red-200';
+                testResultBox.textContent = 'API 키와 모델명을 먼저 입력해 주세요.';
+                testResultBox.classList.remove('hidden');
+                return;
+            }
+            testResultBox.className = 'p-3 rounded-xl text-xs font-medium bg-slate-100 text-slate-600';
+            testResultBox.textContent = `${model} 연결 테스트 중...`;
+            testResultBox.classList.remove('hidden');
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+                const res = await fetch(url, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with OK only.' }] }] })
+                });
+                const text = await res.text();
+                if (!res.ok) throw new Error(`HTTP ${res.status}\n${text}`);
+                testResultBox.className = 'p-3 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+                testResultBox.textContent = `✅ 연결 성공! (${model})`;
+            } catch (err) {
+                testResultBox.className = 'p-3 rounded-xl text-xs font-medium bg-red-50 text-red-700 border border-red-200';
+                testResultBox.textContent = `❌ 연결 실패:\n${err.message}`;
+            }
+        });
+
+        document.getElementById('saveFbBtn').addEventListener('click', () => {
+            try {
+                const cfg = parseFirebaseConfig(fbConfigInput.value);
+                if (!cfg || !cfg.projectId || !cfg.apiKey) {
+                    throw new Error('올바른 firebaseConfig 객체(apiKey, projectId 포함)를 입력해 주세요.');
+                }
+                localStorage.setItem(STORAGE_KEY_FB_CONFIG, JSON.stringify(cfg, null, 2));
+                initFirebaseFromStorage();
+                showToast('Firebase 클라우드 연동이 저장되었습니다!', 'success');
+            } catch (err) {
+                showToast('설정 형식 오류: ' + err.message, 'error');
+            }
+        });
+
+        document.getElementById('disconnectFbBtn').addEventListener('click', () => {
+            if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+            localStorage.removeItem(STORAGE_KEY_FB_CONFIG);
+            db = null;
+            fbConfigInput.value = '';
+            updateSyncUI(false);
+            loadLocalRecords();
+            renderAll();
+            showToast('클라우드 연결을 해제하고 로컬 모드로 전환했습니다.', 'info');
+        });
+
+        document.getElementById('uploadLocalToCloudBtn').addEventListener('click', async () => {
+            if (!db) { showToast('먼저 Firebase를 연결하고 저장해 주세요.', 'warning'); return; }
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_RECORDS);
+                const localList = raw ? JSON.parse(raw) : [];
+                if (!Array.isArray(localList) || localList.length === 0) {
+                    showToast('업로드할 로컬 기록이 없습니다.', 'info'); return;
+                }
+                const batch = db.batch();
+                localList.forEach(item => {
+                    const id = item.id || ('rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
+                    batch.set(db.collection(FB_COLLECTION).doc(id), { ...item, id });
+                });
+                await batch.commit();
+                showToast(`로컬 기록 ${localList.length}건을 클라우드로 올렸습니다!`, 'success');
+            } catch (err) {
+                showToast('업로드 실패: ' + err.message, 'error');
+            }
+        });
+
+        // Image Compression & OCR
+        function compressImageToBase64(file, maxSide = 1280, quality = 0.82) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('이미지 파일을 읽을 수 없습니다.'));
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onerror = () => reject(new Error('지원하지 않는 이미지 형식입니다.'));
+                    img.onload = () => {
+                        let { width, height } = img;
+                        if (width > maxSide || height > maxSide) {
+                            if (width > height) { height = Math.round((height * maxSide) / width); width = maxSide; }
+                            else { width = Math.round((width * maxSide) / height); height = maxSide; }
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = width; canvas.height = height;
+                        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+                        resolve({ dataUrl, base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' });
+                    };
+                    img.src = reader.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        const ocrDropZone = document.getElementById('ocrDropZone');
+        const receiptFileInput = document.getElementById('receiptFileInput');
+        const ocrPlaceholder = document.getElementById('ocrPlaceholder');
+        const ocrPreviewBox = document.getElementById('ocrPreviewBox');
+        const ocrPreviewImg = document.getElementById('ocrPreviewImg');
+        const ocrLoadingOverlay = document.getElementById('ocrLoadingOverlay');
+
+        function clearPreview() {
+            receiptFileInput.value = '';
+            ocrPreviewImg.src = '';
+            ocrPreviewBox.classList.add('hidden');
+            ocrPlaceholder.classList.remove('hidden');
+            ocrLoadingOverlay.classList.add('hidden');
+            hideOcrError();
+        }
+        document.getElementById('clearPreviewBtn').addEventListener('click', (e) => { e.stopPropagation(); clearPreview(); });
+        document.getElementById('closeErrorBannerBtn').addEventListener('click', hideOcrError);
+        ocrDropZone.addEventListener('click', () => {
+            if (!getSavedApiKey()) { showToast('먼저 [⚙️ 설정]에서 Gemini API 키를 입력해 주세요.', 'warning'); openSettingsModal(); return; }
+            receiptFileInput.click();
+        });
+        ocrDropZone.addEventListener('dragover', (e) => { e.preventDefault(); ocrDropZone.classList.add('border-blue-500'); });
+        ocrDropZone.addEventListener('dragleave', () => ocrDropZone.classList.remove('border-blue-500'));
+        ocrDropZone.addEventListener('drop', (e) => {
+            e.preventDefault(); ocrDropZone.classList.remove('border-blue-500');
+            if (e.dataTransfer.files?.[0]) handleReceiptFile(e.dataTransfer.files[0]);
+        });
+        receiptFileInput.addEventListener('change', (e) => {
+            if (e.target.files?.[0]) handleReceiptFile(e.target.files[0]);
+        });
+        function highlightField(el) {
+            if (!el) return;
+            el.classList.remove('ai-extracted'); void el.offsetWidth; el.classList.add('ai-extracted');
+        }
+
+        async function handleReceiptFile(file) {
+            hideOcrError();
+            const apiKey = getSavedApiKey();
+            if (!apiKey) { openSettingsModal(); return; }
+            if (!file.type.startsWith('image/')) { showOcrError('지원하지 않는 파일', '이미지 파일만 업로드할 수 있습니다.'); return; }
+            try {
+                const { dataUrl, base64, mimeType } = await compressImageToBase64(file);
+                ocrPreviewImg.src = dataUrl;
+                ocrPlaceholder.classList.add('hidden');
+                ocrPreviewBox.classList.remove('hidden');
+                ocrLoadingOverlay.classList.remove('hidden');
+
+                const model = getSavedModel();
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const prompt = `이 주유 영수증 사진에서 다음 정보를 추출해 순수 JSON 객체로만 응답하세요.
+코드블록(\`\`\`) 없이 JSON만 출력하세요. 찾을 수 없는 값은 null로 설정하세요.
+- date: "YYYY-MM-DD"
+- station: 주유소명 (문자열)
+- fuelType: "고급유", "일반유", "경유", "전기" 중 하나
+- liters: 주유량 (숫자)
+- unitPrice: 리터당 단가 (숫자)
+- totalCost: 총 결제금액 (숫자)
+- odometer: 누적 주행거리 (숫자, 없으면 null)`;
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType, data: base64 } }] }],
+                        generationConfig: { responseMimeType: 'application/json' }
+                    })
+                });
+                const rawText = await response.text();
+                if (!response.ok) {
+                    let parsedMsg = rawText;
+                    try { parsedMsg = JSON.parse(rawText).error?.message || rawText; } catch (_) {}
+                    throw new Error(`HTTP ${response.status}\n상세 내용: ${parsedMsg}`);
+                }
+                const aiText = JSON.parse(rawText).candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!aiText) throw new Error('AI 응답이 비어 있습니다.');
+                const extracted = JSON.parse(aiText.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim());
+
+                setVal('fieldCategory', '주유'); toggleFuelFields();
+                const mappings = [
+                    { id: 'fieldDate', val: extracted.date && /^\d{4}-\d{2}-\d{2}$/.test(extracted.date) ? extracted.date : null },
+                    { id: 'fieldStation', val: extracted.station },
+                    { id: 'fieldFuelType', val: ['고급유', '일반유', '경유', '전기'].includes(extracted.fuelType) ? extracted.fuelType : null },
+                    { id: 'fieldLiters', val: extracted.liters != null ? Number(extracted.liters).toFixed(2) : null },
+                    { id: 'fieldUnitPrice', val: extracted.unitPrice != null ? Math.round(Number(extracted.unitPrice)) : null },
+                    { id: 'fieldTotalCost', val: extracted.totalCost != null ? Math.round(Number(extracted.totalCost)) : null },
+                    { id: 'fieldOdometer', val: extracted.odometer != null ? Math.round(Number(extracted.odometer)) : null }
+                ];
+                let count = 0;
+                mappings.forEach(({ id, val }) => {
+                    if (val !== null && val !== undefined && val !== '') {
+                        setVal(id, val); highlightField(document.getElementById(id)); count++;
+                    }
+                });
+                showToast(`영수증에서 ${count}개 항목을 자동 입력했습니다!`, 'success');
+            } catch (err) {
+                showOcrError('영수증 자동 인식 실패', err.message || '오류가 발생했습니다.');
+            } finally { ocrLoadingOverlay.classList.add('hidden'); }
+        }
+
+        // Top Entry Form
+        const fieldCategory = document.getElementById('fieldCategory');
+        const fuelFieldsGroup = document.getElementById('fuelFieldsGroup');
+        const stationLabel = document.getElementById('stationLabel');
+        function toggleFuelFields() {
+            const isFuel = fieldCategory.value === '주유';
+            fuelFieldsGroup.classList.toggle('hidden', !isFuel);
+            stationLabel.textContent = isFuel ? '주유소명 (선택)' : '상호 / 내역 (선택)';
+        }
+        fieldCategory.addEventListener('change', toggleFuelFields);
+
+        function autoCalcTotal() {
+            const price = parseFloat(getVal('fieldUnitPrice'));
+            const liters = parseFloat(getVal('fieldLiters'));
+            if (!isNaN(price) && !isNaN(liters) && price > 0 && liters > 0) setVal('fieldTotalCost', Math.round(price * liters));
+        }
+        document.getElementById('fieldUnitPrice').addEventListener('input', autoCalcTotal);
+        document.getElementById('fieldLiters').addEventListener('input', autoCalcTotal);
+
+        function resetFormDefaults() {
+            document.getElementById('expenseForm').reset();
+            setVal('fieldCategory', '주유'); setVal('fieldFuelType', '고급유');
+            setVal('fieldDate', new Date().toISOString().split('T')[0]);
+            const fullCheck = document.getElementById('fieldIsFull');
+            if (fullCheck) fullCheck.checked = true;
+            toggleFuelFields();
+        }
+        document.getElementById('resetFormBtn').addEventListener('click', resetFormDefaults);
+
+        document.getElementById('expenseForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const category = getVal('fieldCategory', '주유');
+            const unitPriceRaw = getVal('fieldUnitPrice').trim();
+            const litersRaw = getVal('fieldLiters').trim();
+            const odoRaw = getVal('fieldOdometer').trim();
+            const isFullEl = document.getElementById('fieldIsFull');
+
+            const newRecord = {
+                id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                category,
+                date: getVal('fieldDate'),
+                station: getVal('fieldStation').trim(),
+                fuelType: category === '주유' ? getVal('fieldFuelType', '고급유') : null,
+                unitPrice: category === '주유' && unitPriceRaw !== '' ? Number(unitPriceRaw) : null,
+                liters: category === '주유' && litersRaw !== '' ? Number(litersRaw) : null,
+                isFull: category === '주유' ? Boolean(isFullEl && isFullEl.checked) : false,
+                totalCost: Number(getVal('fieldTotalCost', 0) || 0),
+                odometer: odoRaw !== '' ? Number(odoRaw) : null,
+                memo: getVal('fieldMemo').trim(),
+                createdAt: Date.now()
+            };
+
+            try {
+                await upsertRecord(newRecord);
+                resetFormDefaults();
+                clearPreview();
+                showToast('차계부에 저장되었습니다!', 'success');
+            } catch (err) {
+                showToast('저장 실패: ' + err.message, 'error');
+            }
+        });
+
+        // Inline Editing
+        window.toggleFullFlag = async (id, checked) => {
+            const target = records.find(r => r.id === id);
+            if (!target || target.category !== '주유') return;
+            try {
+                await upsertRecord({ ...target, isFull: Boolean(checked) });
+                showToast(checked ? '풀 주유 기준 포인트로 설정했습니다.' : '풀 주유 체크를 해제했습니다.', 'info');
+            } catch (err) { showToast('수정 실패: ' + err.message, 'error'); }
+        };
+        window.startInlineEdit = (id) => { inlineEditingId = id; renderTable(); };
+        window.cancelInlineEdit = () => { inlineEditingId = null; renderTable(); };
+        window.saveInlineEdit = async (id) => {
+            const target = records.find(r => r.id === id);
+            if (!target) return;
+            const category = getVal(`edit_cat_${id}`, target.category);
+            const isFuel = category === '주유';
+            const unitPriceRaw = isFuel ? getVal(`edit_unit_${id}`).trim() : '';
+            const litersRaw = isFuel ? getVal(`edit_liters_${id}`).trim() : '';
+            const odoRaw = getVal(`edit_odo_${id}`).trim();
+            const totalCostRaw = getVal(`edit_total_${id}`).trim();
+            const isFullEl = document.getElementById(`edit_full_${id}`);
+
+            const updated = {
+                ...target,
+                category,
+                date: getVal(`edit_date_${id}`, target.date),
+                station: getVal(`edit_station_${id}`).trim(),
+                fuelType: isFuel ? getVal(`edit_fuel_${id}`, '고급유') : null,
+                unitPrice: isFuel && unitPriceRaw !== '' ? Number(unitPriceRaw) : null,
+                liters: isFuel && litersRaw !== '' ? Number(litersRaw) : null,
+                isFull: isFuel ? Boolean(isFullEl && isFullEl.checked) : false,
+                odometer: odoRaw !== '' ? Number(odoRaw) : null,
+                totalCost: totalCostRaw !== '' ? Number(totalCostRaw) : 0,
+                memo: getVal(`edit_memo_${id}`).trim()
+            };
+            try {
+                inlineEditingId = null;
+                await upsertRecord(updated);
+                showToast('지출 내역이 수정되었습니다!', 'success');
+            } catch (err) { showToast('수정 실패: ' + err.message, 'error'); }
+        };
+        window.deleteRecord = async (id) => {
+            if (inlineEditingId === id) inlineEditingId = null;
+            try {
+                await removeRecord(id);
+                showToast('기록이 삭제되었습니다.', 'info');
+            } catch (err) { showToast('삭제 실패: ' + err.message, 'error'); }
+        };
+
+        // Full-to-Full Efficiency
+        function computeMonthlyEfficiency(allRecords) {
+            const fuelRecords = allRecords.filter(r => r.category === '주유').sort((a, b) => {
+                const d = (a.date || '').localeCompare(b.date || '');
+                if (d !== 0) return d;
+                const o = (Number(a.odometer) || 0) - (Number(b.odometer) || 0);
+                return o !== 0 ? o : (a.createdAt || 0) - (b.createdAt || 0);
+            });
+            const monthlyMap = {}; let totalDist = 0, totalLiters = 0;
+            let anchorRecord = null, pendingLiters = 0;
+            for (const r of fuelRecords) {
+                const liters = Number(r.liters) > 0 ? Number(r.liters) : 0;
+                const odo = Number(r.odometer) > 0 ? Number(r.odometer) : 0;
+                const isFullPoint = Boolean(r.isFull) && odo > 0;
+                if (!anchorRecord) { if (isFullPoint) { anchorRecord = r; pendingLiters = 0; } continue; }
+                pendingLiters += liters;
+                if (isFullPoint) {
+                    const dist = odo - Number(anchorRecord.odometer);
+                    if (dist > 0 && pendingLiters > 0) {
+                        const month = (r.date || '').slice(0, 7) || '미지정';
+                        if (!monthlyMap[month]) monthlyMap[month] = { month, dist: 0, liters: 0 };
+                        monthlyMap[month].dist += dist; monthlyMap[month].liters += pendingLiters;
+                        totalDist += dist; totalLiters += pendingLiters;
+                    }
+                    anchorRecord = r; pendingLiters = 0;
+                }
+            }
+            const rows = Object.values(monthlyMap).sort((a, b) => a.month.localeCompare(b.month))
+                .map(m => ({ ...m, efficiency: m.liters > 0 ? m.dist / m.liters : 0 }));
+            return { rows, overallEfficiency: totalLiters > 0 ? totalDist / totalLiters : null };
+        }
+
+        // Renderers
+        function renderKPIs() {
+            const totalSpent = records.reduce((s, r) => s + Number(r.totalCost || 0), 0);
+            const fuelRecords = records.filter(r => r.category === '주유');
+            const fuelSpent = fuelRecords.reduce((s, r) => s + Number(r.totalCost || 0), 0);
+            const totalLiters = fuelRecords.reduce((s, r) => s + Number(r.liters || 0), 0);
+            document.getElementById('kpiTotalSpent').textContent = `${fmtNum(totalSpent)}원`;
+            document.getElementById('kpiTotalCount').textContent = `전체 ${records.length}건 기록`;
+            document.getElementById('kpiTotalLiters').textContent = `${totalLiters.toFixed(1)} L`;
+            document.getElementById('kpiFuelSpentSub').textContent = `주유비 ${fmtNum(fuelSpent)}원`;
+            const priceRecords = fuelRecords.filter(r => Number(r.unitPrice) > 0);
+            document.getElementById('kpiAvgUnitPrice').textContent = priceRecords.length > 0
+                ? `${fmtNum(Math.round(priceRecords.reduce((s, r) => s + Number(r.unitPrice), 0) / priceRecords.length))} 원/L` : `- 원/L`;
+            const odoAll = records.filter(r => Number(r.odometer) > 0).sort((a, b) => Number(b.odometer) - Number(a.odometer));
+            document.getElementById('kpiLatestOdo').textContent = odoAll.length > 0 ? `최근 주행거리: ${fmtNum(odoAll[0].odometer)} km` : `최근 주행거리: -`;
+            const { rows, overallEfficiency } = computeMonthlyEfficiency(records);
+            if (rows.length > 0) {
+                const latest = rows[rows.length - 1];
+                document.getElementById('kpiAvgEfficiency').textContent = `${latest.efficiency.toFixed(2)} km/L`;
+                document.getElementById('kpiEfficiencySub').textContent = `${latest.month} 풀주유 기준 (전체 ${overallEfficiency.toFixed(2)} km/L)`;
+            } else {
+                document.getElementById('kpiAvgEfficiency').textContent = `- km/L`;
+                document.getElementById('kpiEfficiencySub').textContent = `풀 주유 2건 이상 기준`;
+            }
+        }
+
+        function renderEfficiencySection() {
+            const { rows } = computeMonthlyEfficiency(records);
+            const emptyEl = document.getElementById('efficiencyEmptyState');
+            const contentEl = document.getElementById('efficiencyContent');
+            if (rows.length === 0) { emptyEl.classList.remove('hidden'); contentEl.classList.add('hidden'); return; }
+            emptyEl.classList.add('hidden'); contentEl.classList.remove('hidden');
+            document.getElementById('efficiencyTableBody').innerHTML = [...rows].reverse().map(m => `
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <td class="py-2.5 px-3 font-semibold">${m.month}</td>
+                    <td class="py-2.5 px-3 text-right">${fmtNum(m.dist)} km</td>
+                    <td class="py-2.5 px-3 text-right">${m.liters.toFixed(2)} L</td>
+                    <td class="py-2.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">${m.efficiency.toFixed(2)} km/L</td>
+                </tr>`).join('');
+            const isDark = document.documentElement.classList.contains('dark');
+            const textColor = isDark ? '#94a3b8' : '#64748b';
+            const gridColor = isDark ? 'rgba(148,163,184,0.15)' : 'rgba(148,163,184,0.25)';
+            const ctx = document.getElementById('efficiencyChart').getContext('2d');
+            if (efficiencyChart) efficiencyChart.destroy();
+            efficiencyChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: rows.map(m => m.month),
+                    datasets: [{ label: '평균 연비 (km/L)', data: rows.map(m => Number(m.efficiency.toFixed(2))), borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.15)', fill: true, tension: 0.3, pointRadius: 5 }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: textColor } } }, scales: { x: { ticks: { color: textColor }, grid: { display: false } }, y: { ticks: { color: textColor }, grid: { color: gridColor } } } }
+            });
+        }
+
+        function renderTable() {
+            const q = getVal('searchInput').trim().toLowerCase();
+            const cat = getVal('filterCategory', 'all');
+            const filtered = records.filter(r => (cat === 'all' || r.category === cat) && (!q || (r.station || '').toLowerCase().includes(q) || (r.memo || '').toLowerCase().includes(q)));
+            document.getElementById('historyCountLabel').textContent = `표시된 기록 ${filtered.length}건 (전체 ${records.length}건)`;
+            const tbody = document.getElementById('historyTableBody');
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="py-12 text-center text-slate-400">기록이 없습니다.</td></tr>`; return;
+            }
+            const badgeColors = {
+                '주유': 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
+                '정비': 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300',
+                '세차': 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300',
+                '보험': 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300',
+                '통행료': 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300',
+                '주차': 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
+                '기타': 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+            };
+            const categories = ['주유', '정비', '세차', '보험', '통행료', '주차', '기타'];
+            const fuelTypes = ['고급유', '일반유', '경유', '전기'];
+            tbody.innerHTML = filtered.map(r => {
+                const isFuel = r.category === '주유';
+                if (inlineEditingId === r.id) {
+                    return `<tr class="bg-blue-50/70 dark:bg-blue-950/30 ring-1 ring-inset ring-blue-300 dark:ring-blue-800">
+                        <td class="py-2.5 px-2 whitespace-nowrap"><input id="edit_date_${r.id}" type="date" value="${escapeHtml(r.date || '')}" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 text-xs w-32"></td>
+                        <td class="py-2.5 px-2 whitespace-nowrap"><select id="edit_cat_${r.id}" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 text-xs">${categories.map(c => `<option value="${c}" ${r.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></td>
+                        <td class="py-2.5 px-2"><input id="edit_station_${r.id}" type="text" value="${escapeHtml(r.station || '')}" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 text-xs w-32"></td>
+                        <td class="py-2.5 px-2"><div class="flex flex-wrap items-center gap-1">
+                            <select id="edit_fuel_${r.id}" class="px-1.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 text-xs ${isFuel ? '' : 'hidden'}">${fuelTypes.map(f => `<option value="${f}" ${(r.fuelType || '고급유') === f ? 'selected' : ''}>${f}</option>`).join('')}</select>
+                            <input id="edit_unit_${r.id}" type="number" step="1" value="${r.unitPrice ?? ''}" placeholder="단가" class="px-1.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 text-xs w-16 ${isFuel ? '' : 'hidden'}">
+                            <input id="edit_liters_${r.id}" type="number" step="0.01" value="${r.liters ?? ''}" placeholder="L" class="px-1.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 text-xs w-16 ${isFuel ? '' : 'hidden'}">
+                            <input id="edit_memo_${r.id}" type="text" value="${escapeHtml(r.memo || '')}" placeholder="메모" class="px-1.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 text-xs w-24">
+                        </div></td>
+                        <td class="py-2.5 px-2 text-center">${isFuel ? `<input id="edit_full_${r.id}" type="checkbox" ${r.isFull ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-600">` : '-'}</td>
+                        <td class="py-2.5 px-2 text-right"><input id="edit_odo_${r.id}" type="number" step="1" value="${r.odometer ?? ''}" placeholder="km" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 text-xs text-right w-20"></td>
+                        <td class="py-2.5 px-2 text-right"><input id="edit_total_${r.id}" type="number" step="1" value="${r.totalCost ?? 0}" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 text-xs font-bold text-right w-24"></td>
+                        <td class="py-2.5 px-2 text-center whitespace-nowrap"><div class="inline-flex gap-1">
+                            <button type="button" onclick="window.saveInlineEdit('${r.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700">저장</button>
+                            <button type="button" onclick="window.cancelInlineEdit()" class="px-2 py-1 rounded-lg text-xs font-semibold bg-slate-200 dark:bg-slate-700">취소</button>
+                        </div></td></tr>`;
+                }
+                const detail = isFuel ? `${r.fuelType || '고급유'} · ${r.unitPrice ? fmtNum(r.unitPrice) + '원' : '-'} · ${r.liters ? Number(r.liters).toFixed(2) + 'L' : '-'}` : (r.memo || '-');
+                return `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+                    <td class="py-3 px-4 whitespace-nowrap font-medium">${escapeHtml(r.date || '-')}</td>
+                    <td class="py-3 px-4 whitespace-nowrap"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeColors[r.category] || badgeColors['기타']}">${escapeHtml(r.category)}</span></td>
+                    <td class="py-3 px-4"><div class="font-semibold">${escapeHtml(r.station || '-')}</div>${isFuel && r.memo ? `<div class="text-xs text-slate-500 truncate max-w-[180px]">${escapeHtml(r.memo)}</div>` : ''}</td>
+                    <td class="py-3 px-4 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">${escapeHtml(detail)}</td>
+                    <td class="py-3 px-4 text-center">${isFuel ? `<input type="checkbox" ${r.isFull ? 'checked' : ''} onchange="window.toggleFullFlag('${r.id}', this.checked)" class="w-4 h-4 rounded text-emerald-600 cursor-pointer">` : '-'}</td>
+                    <td class="py-3 px-4 text-right whitespace-nowrap">${r.odometer ? fmtNum(r.odometer) + ' km' : '-'}</td>
+                    <td class="py-3 px-4 text-right whitespace-nowrap font-bold">${fmtNum(r.totalCost)}원</td>
+                    <td class="py-3 px-4 text-center whitespace-nowrap"><div class="inline-flex gap-1.5">
+                        <button type="button" onclick="window.startInlineEdit('${r.id}')" class="px-2 py-1 rounded-lg text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 dark:text-blue-400 dark:bg-blue-950/50">수정</button>
+                        <button type="button" onclick="window.deleteRecord('${r.id}')" class="px-2 py-1 rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 dark:text-red-400 dark:bg-red-950/50">삭제</button>
+                    </div></td></tr>`;
+            }).join('');
+        }
+
+        function renderCharts() {
+            const isDark = document.documentElement.classList.contains('dark');
+            const textColor = isDark ? '#94a3b8' : '#64748b';
+            const gridColor = isDark ? 'rgba(148,163,184,0.15)' : 'rgba(148,163,184,0.25)';
+            const monthsMap = {};
+            records.forEach(r => {
+                const m = (r.date || '').slice(0, 7); if (!m) return;
+                if (!monthsMap[m]) monthsMap[m] = { fuel: 0, other: 0 };
+                if (r.category === '주유') monthsMap[m].fuel += Number(r.totalCost || 0);
+                else monthsMap[m].other += Number(r.totalCost || 0);
+            });
+            const months = Object.keys(monthsMap).sort().slice(-6);
+            const ctx1 = document.getElementById('monthlyChart').getContext('2d');
+            if (monthlyChart) monthlyChart.destroy();
+            monthlyChart = new Chart(ctx1, {
+                type: 'bar',
+                data: {
+                    labels: months.length ? months : ['기록 없음'],
+                    datasets: [
+                        { label: '주유비', data: months.length ? months.map(m => monthsMap[m].fuel) : [0], backgroundColor: '#3b82f6', borderRadius: 6 },
+                        { label: '일반 유지비', data: months.length ? months.map(m => monthsMap[m].other) : [0], backgroundColor: '#94a3b8', borderRadius: 6 }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: textColor } } }, scales: { x: { stacked: true, ticks: { color: textColor }, grid: { display: false } }, y: { stacked: true, ticks: { color: textColor, callback: v => fmtNum(v) }, grid: { color: gridColor } } } }
+            });
+            const catMap = {};
+            records.forEach(r => { catMap[r.category] = (catMap[r.category] || 0) + Number(r.totalCost || 0); });
+            const catLabels = Object.keys(catMap);
+            const palette = ['#f59e0b', '#3b82f6', '#06b6d4', '#8b5cf6', '#6366f1', '#10b981', '#64748b'];
+            const ctx2 = document.getElementById('categoryChart').getContext('2d');
+            if (categoryChart) categoryChart.destroy();
+            categoryChart = new Chart(ctx2, {
+                type: 'doughnut',
+                data: {
+                    labels: catLabels.length ? catLabels : ['기록 없음'],
+                    datasets: [{ data: catLabels.length ? catLabels.map(k => catMap[k]) : [1], backgroundColor: catLabels.length ? palette.slice(0, catLabels.length) : [isDark ? '#334155' : '#e2e8f0'], borderWidth: 0 }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, font: { size: 11 } } } } }
+            });
+            renderEfficiencySection();
+        }
+
+        function renderAll() { renderKPIs(); renderTable(); renderCharts(); }
+        document.getElementById('searchInput').addEventListener('input', renderTable);
+        document.getElementById('filterCategory').addEventListener('change', renderTable);
+
+        // CSV & JSON Backup/Restore
+        document.getElementById('exportCsvBtn').addEventListener('click', () => {
+            if (!records.length) { showToast('내보낼 기록이 없습니다.', 'info'); return; }
+            const headers = ['날짜', '카테고리', '주유소/상호', '유종', '단가(원/L)', '주유량(L)', '풀주유', '결제금액(원)', '누적주행거리(km)', '메모'];
+            const rows = records.map(r => [r.date || '', r.category || '', `"${(r.station || '미입력').replace(/"/g, '""')}"`, r.fuelType || '', r.unitPrice || '', r.liters || '', r.isFull ? 'Y' : 'N', r.totalCost || 0, r.odometer || '', `"${(r.memo || '').replace(/"/g, '""')}"`]);
+            downloadBlob(new Blob(['\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n')], { type: 'text/csv;charset=utf-8;' }), `스마트차계부_${new Date().toISOString().split('T')[0]}.csv`);
+        });
+        document.getElementById('exportJsonBtn').addEventListener('click', () => {
+            downloadBlob(new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' }), `스마트차계부_백업_${new Date().toISOString().split('T')[0]}.json`);
+        });
+        document.getElementById('importJsonInput').addEventListener('change', (e) => {
+            const file = e.target.files?.[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async () => {
+                try {
+                    const parsed = JSON.parse(reader.result);
+                    if (!Array.isArray(parsed)) throw new Error('올바른 백업 형식이 아닙니다.');
+                    if (db) {
+                        const batch = db.batch();
+                        parsed.forEach(item => {
+                            const id = item.id || ('rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
+                            batch.set(db.collection(FB_COLLECTION).doc(id), { ...item, id });
+                        });
+                        await batch.commit();
+                    } else {
+                        records = parsed; sortRecords(); saveLocalCache(); renderAll();
+                    }
+                    showToast(`${parsed.length}건의 기록을 복원했습니다.`, 'success');
+                } catch (err) { showToast('복원 실패: ' + err.message, 'error'); }
+                finally { e.target.value = ''; }
+            };
+            reader.readAsText(file);
+        });
+        function downloadBlob(blob, filename) {
+            const url = URL.createObjectURL(blob); const a = document.createElement('a');
+            a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+            document.body.removeChild(a); URL.revokeObjectURL(url);
+        }
+
+        // Boot
+        initTheme();
+        lucide.createIcons();
+        updateApiStatusUI();
+        resetFormDefaults();
+        initFirebaseFromStorage();
+    </script>
+</body>
+</html>
