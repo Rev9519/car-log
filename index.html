@@ -1223,20 +1223,39 @@
             return Array.from(set).sort((a, b) => b.localeCompare(a));
         }
 
+        let kpiPeriodInitialized = false;
+
+        function getCurrentYearMonth() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            return `${y}-${m}`;
+        }
+
         function populateMonthSelectors() {
-            const months = getAvailableMonths();
+            const currentMonth = getCurrentYearMonth();
+            const rawMonths = getAvailableMonths();
+            const months = rawMonths.includes(currentMonth)
+                ? rawMonths
+                : [currentMonth, ...rawMonths];
+
             const kpiSel = document.getElementById('kpiPeriodSelect');
             const filterSel = document.getElementById('filterMonth');
-            [
-                { el: kpiSel, allLabel: '전체' },
-                { el: filterSel, allLabel: '전체 월' }
-            ].forEach(({ el, allLabel }) => {
-                if (!el) return;
-                const prev = el.value || 'all';
-                el.innerHTML = `<option value="all">${allLabel}</option>` +
+
+            if (kpiSel) {
+                const prev = kpiPeriodInitialized ? (kpiSel.value || currentMonth) : currentMonth;
+                kpiSel.innerHTML = `<option value="all">전체</option>` +
                     months.map(m => `<option value="${m}">${m}</option>`).join('');
-                el.value = (prev === 'all' || months.includes(prev)) ? prev : 'all';
-            });
+                kpiSel.value = (prev === 'all' || months.includes(prev)) ? prev : currentMonth;
+                kpiPeriodInitialized = true;
+            }
+
+            if (filterSel) {
+                const prev = filterSel.value || 'all';
+                filterSel.innerHTML = `<option value="all">전체 월</option>` +
+                    months.map(m => `<option value="${m}">${m}</option>`).join('');
+                filterSel.value = (prev === 'all' || months.includes(prev)) ? prev : 'all';
+            }
         }
 
         // Renderers
