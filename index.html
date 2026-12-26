@@ -70,9 +70,9 @@
             </div>
 
             <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-                <button id="openSettingsBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs sm:text-sm font-bold shadow-sm transition active:scale-[0.98] whitespace-nowrap">
+                <button id="openSettingsBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border dark:border-slate-700 text-white text-xs sm:text-sm font-bold shadow-sm transition active:scale-[0.98] whitespace-nowrap">
                     <span>⚙️ 설정</span>
-                    <span id="apiStatusDot" class="w-2 h-2 rounded-full bg-red-400 dark:bg-red-700" title="API 키 상태"></span>
+                    <span id="apiStatusDot" class="w-2.5 h-2.5 rounded-full bg-red-400 dark:bg-red-500 transition-colors" title="API 키 상태"></span>
                 </button>
                 <button id="themeToggleBtn" type="button" aria-label="테마 전환" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
                     <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
@@ -140,29 +140,30 @@
                     </div>
 
                     <div id="ocrDropZone" class="flex-1 min-h-[220px] border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-500 rounded-2xl p-4 flex flex-col items-center justify-center text-center cursor-pointer transition bg-slate-50/70 dark:bg-slate-800/30 relative overflow-hidden">
-                        <input id="receiptFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" class="hidden">
+                        <input id="receiptFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" multiple class="hidden">
 
                         <div id="ocrPlaceholder" class="space-y-3 py-4">
                             <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/25">
                                 <i data-lucide="camera" class="w-7 h-7"></i>
                             </div>
                             <div>
-                                <p class="text-sm font-bold">주유 영수증 사진 올리기</p>
+                                <p class="text-sm font-bold">주유 영수증 사진 올리기 (여러 장 가능)</p>
                                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">클릭 또는 드래그 앤 드롭 (JPG, PNG, WebP)</p>
-                                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">대용량 사진은 자동으로 리사이징/압축 후 분석합니다.</p>
+                                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">1장은 폼에 자동 입력 · 2장 이상은 순서대로 자동 저장됩니다.</p>
                             </div>
                         </div>
 
                         <div id="ocrPreviewBox" class="hidden w-full h-full flex items-center justify-center relative">
                             <img id="ocrPreviewImg" src="" alt="영수증 미리보기" class="max-h-60 w-auto rounded-xl object-contain shadow-sm">
+                            <span id="ocrBatchBadge" class="hidden absolute top-1 left-1 px-2.5 py-1 rounded-full bg-blue-600/90 text-white text-[11px] font-bold shadow"></span>
                             <button id="clearPreviewBtn" type="button" class="absolute top-1 right-1 p-1.5 rounded-full bg-slate-900/80 text-white hover:bg-red-600 transition" title="이미지 지우기">
                                 <i data-lucide="x" class="w-4 h-4"></i>
                             </button>
                             <div id="ocrLoadingOverlay" class="hidden absolute inset-0 rounded-xl bg-slate-950/75 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-4">
                                 <div class="w-full h-1 bg-blue-400 shadow-[0_0_16px_#60a5fa] absolute scan-line"></div>
                                 <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-400 mb-2"></i>
-                                <p class="text-sm font-bold">Gemini AI가 영수증을 분석 중...</p>
-                                <p class="text-xs text-slate-300 mt-1">날짜, 주유소, 유종, 리터, 단가, 총액 추출</p>
+                                <p id="ocrLoadingTitle" class="text-sm font-bold">Gemini AI가 영수증을 분석 중...</p>
+                                <p id="ocrLoadingSub" class="text-xs text-slate-300 mt-1">날짜, 주유소, 유종, 리터, 단가, 총액 추출</p>
                             </div>
                         </div>
                     </div>
@@ -201,10 +202,9 @@
                             <select id="fieldCategory" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 outline-none text-sm font-medium transition">
                                 <option value="주유">⛽ 주유</option>
                                 <option value="정비">🔧 정비</option>
-                                <option value="세차">🧼 세차</option>
+                                <option value="자동차세">🏛️ 자동차세</option>
                                 <option value="보험">🛡️ 보험</option>
                                 <option value="통행료">🛣️ 통행료</option>
-                                <option value="주차">🅿️ 주차</option>
                                 <option value="기타">📝 기타</option>
                             </select>
                         </div>
@@ -341,10 +341,9 @@
                         <option value="all">전체 카테고리</option>
                         <option value="주유">주유</option>
                         <option value="정비">정비</option>
-                        <option value="세차">세차</option>
+                        <option value="자동차세">자동차세</option>
                         <option value="보험">보험</option>
                         <option value="통행료">통행료</option>
-                        <option value="주차">주차</option>
                         <option value="기타">기타</option>
                     </select>
                     <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60 transition">
@@ -541,7 +540,9 @@
         function updateApiStatusUI() {
             const hasKey = Boolean(getSavedApiKey());
             const dot = document.getElementById('apiStatusDot');
-            dot.className = hasKey ? 'w-2 h-2 rounded-full bg-emerald-400 dark:bg-emerald-950' : 'w-2 h-2 rounded-full bg-red-400 dark:bg-red-700';
+            dot.className = hasKey
+                ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 dark:bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] transition-colors'
+                : 'w-2.5 h-2.5 rounded-full bg-red-400 dark:bg-red-500 transition-colors';
             document.getElementById('ocrModelBadge').textContent = getSavedModel();
         }
         function updateSyncUI(connected, label = '') {
@@ -597,7 +598,6 @@
         function parseFirebaseConfig(raw) {
             const trimmed = raw.trim();
             if (!trimmed) return null;
-            // Allow both strict JSON and JS object literal copied from Firebase console
             try {
                 return JSON.parse(trimmed);
             } catch (_) {
@@ -659,7 +659,7 @@
                     snapshot.forEach(doc => cloudRecords.push({ id: doc.id, ...doc.data() }));
                     records = cloudRecords;
                     sortRecords();
-                    saveLocalCache(); // Keep offline backup copy
+                    saveLocalCache();
                     updateSyncUI(true, `☁️ 클라우드 실시간 동기화 중 (${records.length}건)`);
                     renderAll();
                 },
@@ -822,7 +822,9 @@
             }
         });
 
-        // Image Compression & OCR
+        // ========================
+        // Image Compression & Multi-File OCR
+        // ========================
         function compressImageToBase64(file, maxSide = 1280, quality = 0.82) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
@@ -854,6 +856,9 @@
         const ocrPreviewBox = document.getElementById('ocrPreviewBox');
         const ocrPreviewImg = document.getElementById('ocrPreviewImg');
         const ocrLoadingOverlay = document.getElementById('ocrLoadingOverlay');
+        const ocrLoadingTitle = document.getElementById('ocrLoadingTitle');
+        const ocrLoadingSub = document.getElementById('ocrLoadingSub');
+        const ocrBatchBadge = document.getElementById('ocrBatchBadge');
 
         function clearPreview() {
             receiptFileInput.value = '';
@@ -861,6 +866,7 @@
             ocrPreviewBox.classList.add('hidden');
             ocrPlaceholder.classList.remove('hidden');
             ocrLoadingOverlay.classList.add('hidden');
+            ocrBatchBadge.classList.add('hidden');
             hideOcrError();
         }
         document.getElementById('clearPreviewBtn').addEventListener('click', (e) => { e.stopPropagation(); clearPreview(); });
@@ -873,31 +879,19 @@
         ocrDropZone.addEventListener('dragleave', () => ocrDropZone.classList.remove('border-blue-500'));
         ocrDropZone.addEventListener('drop', (e) => {
             e.preventDefault(); ocrDropZone.classList.remove('border-blue-500');
-            if (e.dataTransfer.files?.[0]) handleReceiptFile(e.dataTransfer.files[0]);
+            if (e.dataTransfer.files?.length) handleReceiptFiles(Array.from(e.dataTransfer.files));
         });
         receiptFileInput.addEventListener('change', (e) => {
-            if (e.target.files?.[0]) handleReceiptFile(e.target.files[0]);
+            if (e.target.files?.length) handleReceiptFiles(Array.from(e.target.files));
         });
         function highlightField(el) {
             if (!el) return;
             el.classList.remove('ai-extracted'); void el.offsetWidth; el.classList.add('ai-extracted');
         }
 
-        async function handleReceiptFile(file) {
-            hideOcrError();
-            const apiKey = getSavedApiKey();
-            if (!apiKey) { openSettingsModal(); return; }
-            if (!file.type.startsWith('image/')) { showOcrError('지원하지 않는 파일', '이미지 파일만 업로드할 수 있습니다.'); return; }
-            try {
-                const { dataUrl, base64, mimeType } = await compressImageToBase64(file);
-                ocrPreviewImg.src = dataUrl;
-                ocrPlaceholder.classList.add('hidden');
-                ocrPreviewBox.classList.remove('hidden');
-                ocrLoadingOverlay.classList.remove('hidden');
-
-                const model = getSavedModel();
-                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-                const prompt = `이 주유 영수증 사진에서 다음 정보를 추출해 순수 JSON 객체로만 응답하세요.
+        async function extractReceiptData(base64, mimeType, apiKey, model) {
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const prompt = `이 주유 영수증 사진에서 다음 정보를 추출해 순수 JSON 객체로만 응답하세요.
 코드블록(\`\`\`) 없이 JSON만 출력하세요. 찾을 수 없는 값은 null로 설정하세요.
 - date: "YYYY-MM-DD"
 - station: 주유소명 (문자열)
@@ -907,43 +901,130 @@
 - totalCost: 총 결제금액 (숫자)
 - odometer: 누적 주행거리 (숫자, 없으면 null)`;
 
-                const response = await fetch(apiUrl, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType, data: base64 } }] }],
-                        generationConfig: { responseMimeType: 'application/json' }
-                    })
-                });
-                const rawText = await response.text();
-                if (!response.ok) {
-                    let parsedMsg = rawText;
-                    try { parsedMsg = JSON.parse(rawText).error?.message || rawText; } catch (_) {}
-                    throw new Error(`HTTP ${response.status}\n상세 내용: ${parsedMsg}`);
-                }
-                const aiText = JSON.parse(rawText).candidates?.[0]?.content?.parts?.[0]?.text;
-                if (!aiText) throw new Error('AI 응답이 비어 있습니다.');
-                const extracted = JSON.parse(aiText.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim());
+            const response = await fetch(apiUrl, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType, data: base64 } }] }],
+                    generationConfig: { responseMimeType: 'application/json' }
+                })
+            });
+            const rawText = await response.text();
+            if (!response.ok) {
+                let parsedMsg = rawText;
+                try { parsedMsg = JSON.parse(rawText).error?.message || rawText; } catch (_) {}
+                throw new Error(`HTTP ${response.status}\n상세 내용: ${parsedMsg}`);
+            }
+            const aiText = JSON.parse(rawText).candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!aiText) throw new Error('AI 응답이 비어 있습니다.');
+            return JSON.parse(aiText.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim());
+        }
 
-                setVal('fieldCategory', '주유'); toggleFuelFields();
-                const mappings = [
-                    { id: 'fieldDate', val: extracted.date && /^\d{4}-\d{2}-\d{2}$/.test(extracted.date) ? extracted.date : null },
-                    { id: 'fieldStation', val: extracted.station },
-                    { id: 'fieldFuelType', val: ['고급유', '일반유', '경유', '전기'].includes(extracted.fuelType) ? extracted.fuelType : null },
-                    { id: 'fieldLiters', val: extracted.liters != null ? Number(extracted.liters).toFixed(2) : null },
-                    { id: 'fieldUnitPrice', val: extracted.unitPrice != null ? Math.round(Number(extracted.unitPrice)) : null },
-                    { id: 'fieldTotalCost', val: extracted.totalCost != null ? Math.round(Number(extracted.totalCost)) : null },
-                    { id: 'fieldOdometer', val: extracted.odometer != null ? Math.round(Number(extracted.odometer)) : null }
-                ];
-                let count = 0;
-                mappings.forEach(({ id, val }) => {
-                    if (val !== null && val !== undefined && val !== '') {
-                        setVal(id, val); highlightField(document.getElementById(id)); count++;
-                    }
-                });
-                showToast(`영수증에서 ${count}개 항목을 자동 입력했습니다!`, 'success');
-            } catch (err) {
-                showOcrError('영수증 자동 인식 실패', err.message || '오류가 발생했습니다.');
-            } finally { ocrLoadingOverlay.classList.add('hidden'); }
+        async function handleReceiptFiles(files) {
+            hideOcrError();
+            const apiKey = getSavedApiKey();
+            if (!apiKey) { openSettingsModal(); return; }
+
+            const imageFiles = files.filter(f => f.type.startsWith('image/'));
+            if (imageFiles.length === 0) {
+                showOcrError('지원하지 않는 파일', '이미지 파일(JPG, PNG, WebP)만 업로드할 수 있습니다.');
+                return;
+            }
+
+            const model = getSavedModel();
+
+            // 1장 업로드: 기존처럼 입력 폼에 자동 채우기
+            if (imageFiles.length === 1) {
+                ocrBatchBadge.classList.add('hidden');
+                ocrLoadingTitle.textContent = 'Gemini AI가 영수증을 분석 중...';
+                ocrLoadingSub.textContent = '날짜, 주유소, 유종, 리터, 단가, 총액 추출';
+                try {
+                    const { dataUrl, base64, mimeType } = await compressImageToBase64(imageFiles[0]);
+                    ocrPreviewImg.src = dataUrl;
+                    ocrPlaceholder.classList.add('hidden');
+                    ocrPreviewBox.classList.remove('hidden');
+                    ocrLoadingOverlay.classList.remove('hidden');
+
+                    const extracted = await extractReceiptData(base64, mimeType, apiKey, model);
+                    setVal('fieldCategory', '주유'); toggleFuelFields();
+                    const mappings = [
+                        { id: 'fieldDate', val: extracted.date && /^\d{4}-\d{2}-\d{2}$/.test(extracted.date) ? extracted.date : null },
+                        { id: 'fieldStation', val: extracted.station },
+                        { id: 'fieldFuelType', val: ['고급유', '일반유', '경유', '전기'].includes(extracted.fuelType) ? extracted.fuelType : null },
+                        { id: 'fieldLiters', val: extracted.liters != null ? Number(extracted.liters).toFixed(2) : null },
+                        { id: 'fieldUnitPrice', val: extracted.unitPrice != null ? Math.round(Number(extracted.unitPrice)) : null },
+                        { id: 'fieldTotalCost', val: extracted.totalCost != null ? Math.round(Number(extracted.totalCost)) : null },
+                        { id: 'fieldOdometer', val: extracted.odometer != null ? Math.round(Number(extracted.odometer)) : null }
+                    ];
+                    let count = 0;
+                    mappings.forEach(({ id, val }) => {
+                        if (val !== null && val !== undefined && val !== '') {
+                            setVal(id, val); highlightField(document.getElementById(id)); count++;
+                        }
+                    });
+                    showToast(`영수증에서 ${count}개 항목을 자동 입력했습니다!`, 'success');
+                } catch (err) {
+                    showOcrError('영수증 자동 인식 실패', err.message || '오류가 발생했습니다.');
+                } finally {
+                    ocrLoadingOverlay.classList.add('hidden');
+                    receiptFileInput.value = '';
+                }
+                return;
+            }
+
+            // 2장 이상 동시 업로드: 순차 분석 후 차계부 자동 저장
+            ocrPlaceholder.classList.add('hidden');
+            ocrPreviewBox.classList.remove('hidden');
+            ocrLoadingOverlay.classList.remove('hidden');
+            ocrBatchBadge.classList.remove('hidden');
+
+            let successCount = 0;
+            const failedNames = [];
+            const defaultIsFull = Boolean(document.getElementById('fieldIsFull')?.checked);
+
+            for (let i = 0; i < imageFiles.length; i++) {
+                const file = imageFiles[i];
+                ocrBatchBadge.textContent = `${i + 1} / ${imageFiles.length}장 처리 중`;
+                ocrLoadingTitle.textContent = `영수증 분석 및 자동 저장 중 (${i + 1}/${imageFiles.length})`;
+                ocrLoadingSub.textContent = file.name;
+                try {
+                    const { dataUrl, base64, mimeType } = await compressImageToBase64(file);
+                    ocrPreviewImg.src = dataUrl;
+                    const extracted = await extractReceiptData(base64, mimeType, apiKey, model);
+                    const totalCost = extracted.totalCost != null
+                        ? Math.round(Number(extracted.totalCost))
+                        : (extracted.unitPrice != null && extracted.liters != null ? Math.round(Number(extracted.unitPrice) * Number(extracted.liters)) : 0);
+
+                    const newRecord = {
+                        id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                        category: '주유',
+                        date: extracted.date && /^\d{4}-\d{2}-\d{2}$/.test(extracted.date) ? extracted.date : new Date().toISOString().split('T')[0],
+                        station: extracted.station ? String(extracted.station).trim() : '',
+                        fuelType: ['고급유', '일반유', '경유', '전기'].includes(extracted.fuelType) ? extracted.fuelType : '고급유',
+                        unitPrice: extracted.unitPrice != null ? Math.round(Number(extracted.unitPrice)) : null,
+                        liters: extracted.liters != null ? Number(Number(extracted.liters).toFixed(2)) : null,
+                        isFull: defaultIsFull,
+                        totalCost,
+                        odometer: extracted.odometer != null ? Math.round(Number(extracted.odometer)) : null,
+                        memo: '',
+                        createdAt: Date.now() + i
+                    };
+                    await upsertRecord(newRecord);
+                    successCount++;
+                } catch (err) {
+                    failedNames.push(`${file.name} (${err.message.split('\n')[0]})`);
+                }
+            }
+
+            ocrLoadingOverlay.classList.add('hidden');
+            ocrBatchBadge.classList.add('hidden');
+            receiptFileInput.value = '';
+
+            if (failedNames.length > 0) {
+                showOcrError(`일부 영수증 인식 실패 (${failedNames.length}건)`, failedNames.join('\n'));
+            }
+            if (successCount > 0) {
+                showToast(`영수증 ${successCount}건을 분석해 차계부에 자동 저장했습니다!`, 'success');
+            }
         }
 
         // Top Entry Form
@@ -1155,13 +1236,12 @@
             const badgeColors = {
                 '주유': 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
                 '정비': 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300',
-                '세차': 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300',
+                '자동차세': 'bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300',
                 '보험': 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300',
                 '통행료': 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300',
-                '주차': 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
                 '기타': 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
             };
-            const categories = ['주유', '정비', '세차', '보험', '통행료', '주차', '기타'];
+            const categories = ['주유', '정비', '자동차세', '보험', '통행료', '기타'];
             const fuelTypes = ['고급유', '일반유', '경유', '전기'];
             tbody.innerHTML = filtered.map(r => {
                 const isFuel = r.category === '주유';
@@ -1228,7 +1308,7 @@
             const catMap = {};
             records.forEach(r => { catMap[r.category] = (catMap[r.category] || 0) + Number(r.totalCost || 0); });
             const catLabels = Object.keys(catMap);
-            const palette = ['#f59e0b', '#3b82f6', '#06b6d4', '#8b5cf6', '#6366f1', '#10b981', '#64748b'];
+            const palette = ['#f59e0b', '#3b82f6', '#14b8a6', '#8b5cf6', '#6366f1', '#64748b'];
             const ctx2 = document.getElementById('categoryChart').getContext('2d');
             if (categoryChart) categoryChart.destroy();
             categoryChart = new Chart(ctx2, {
