@@ -1380,7 +1380,7 @@
                     <td class="py-3 px-4 whitespace-nowrap"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeColors[r.category] || badgeColors['기타']}">${escapeHtml(r.category)}</span></td>
                     <td class="py-3 px-4"><div class="font-semibold">${escapeHtml(r.station || '-')}</div>${isFuel && r.memo ? `<div class="text-xs text-slate-500 truncate max-w-[180px]">${escapeHtml(r.memo)}</div>` : ''}</td>
                     <td class="py-3 px-4 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">${escapeHtml(detail)}</td>
-                    <td class="py-3 px-4 text-center">${isFuel ? `<input type="checkbox" ${r.isFull ? 'checked' : ''} onchange="window.toggleFullFlag('${r.id}', this.checked)" class="w-4 h-4 rounded text-emerald-600 cursor-pointer">` : '-'}</td>
+                    <td class="py-3 px-4 text-center whitespace-nowrap">${isFuel ? (r.isFull ? `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300 text-xs font-bold">O</span>` : `<span class="text-slate-400 dark:text-slate-500 text-xs font-medium">-</span>`) : `<span class="text-slate-300 dark:text-slate-600 text-xs">-</span>`}</td>
                     <td class="py-3 px-4 text-right whitespace-nowrap">${r.odometer ? fmtNum(r.odometer) + ' km' : '-'}</td>
                     <td class="py-3 px-4 text-right whitespace-nowrap font-bold">${fmtNum(r.totalCost)}원</td>
                     <td class="py-3 px-4 text-center whitespace-nowrap"><div class="inline-flex gap-1.5">
