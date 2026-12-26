@@ -88,7 +88,21 @@
     <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 space-y-6">
 
         <!-- Real-time KPI Summary Cards -->
-        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <section class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4 text-blue-500"></i>
+                    <span class="text-sm font-bold text-slate-700 dark:text-slate-200">핵심 요약 지표</span>
+                    <span id="kpiScopeBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">전체 기준</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label for="kpiPeriodSelect" class="text-xs font-semibold text-slate-500 dark:text-slate-400">계산 기준</label>
+                    <select id="kpiPeriodSelect" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-blue-500 outline-none shadow-sm transition">
+                        <option value="all">전체</option>
+                    </select>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
                 <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1.5">
                     <span>총 지출액</span>
@@ -123,6 +137,7 @@
                 </div>
                 <div id="kpiAvgUnitPrice" class="text-xl sm:text-2xl font-bold tracking-tight">- 원/L</div>
                 <p id="kpiLatestOdo" class="text-xs text-slate-500 dark:text-slate-400 mt-1">최근 주행거리: -</p>
+            </div>
             </div>
         </section>
 
@@ -314,8 +329,21 @@
         <!-- Charts Section -->
         <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div class="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
-                <h3 class="text-base font-bold mb-1">월별 지출 현황</h3>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">최근 6개월 주유비 및 일반 유지비 추이</p>
+                <div class="flex flex-wrap items-start justify-between gap-2 mb-4">
+                    <div>
+                        <h3 class="text-base font-bold mb-0.5">월별 지출 현황</h3>
+                        <p id="monthlyChartSub" class="text-xs text-slate-500 dark:text-slate-400">최근 6개월 주유비 및 일반 유지비 추이</p>
+                    </div>
+                    <select id="monthlyChartCategory" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-slate-800 border-0 focus:ring-2 focus:ring-blue-500 outline-none">
+                        <option value="all">전체 카테고리</option>
+                        <option value="주유">주유</option>
+                        <option value="정비">정비</option>
+                        <option value="자동차세">자동차세</option>
+                        <option value="보험">보험</option>
+                        <option value="통행료">통행료</option>
+                        <option value="기타">기타</option>
+                    </select>
+                </div>
                 <div class="h-64 relative">
                     <canvas id="monthlyChart"></canvas>
                 </div>
@@ -339,6 +367,9 @@
 
                 <div class="flex flex-wrap items-center gap-2">
                     <input type="text" id="searchInput" placeholder="상호/메모 검색..." class="px-3 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800 border-0 focus:ring-2 focus:ring-blue-500 outline-none w-40 sm:w-48">
+                    <select id="filterMonth" class="px-3 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800 border-0 focus:ring-2 focus:ring-blue-500 outline-none font-medium">
+                        <option value="all">전체 월</option>
+                    </select>
                     <select id="filterCategory" class="px-3 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800 border-0 focus:ring-2 focus:ring-blue-500 outline-none">
                         <option value="all">전체 카테고리</option>
                         <option value="주유">주유</option>
@@ -361,6 +392,17 @@
                         <span>JSON 복원</span>
                         <input id="importJsonInput" type="file" accept="application/json,.json" class="hidden">
                     </label>
+                </div>
+            </div>
+
+            <div id="historySummaryBar" class="px-4 sm:px-5 py-3 bg-blue-50/70 dark:bg-blue-950/30 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <div class="flex items-center gap-2">
+                    <span class="font-bold text-slate-700 dark:text-slate-200">선택 내역 합계</span>
+                    <span id="historySummaryFilterLabel" class="text-xs px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700">전체 월 · 전체 카테고리</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-4">
+                    <span id="historySummaryLiters" class="hidden text-xs sm:text-sm font-semibold text-amber-700 dark:text-amber-400">주유량 0.00 L</span>
+                    <span id="historySummaryTotal" class="text-base sm:text-lg font-bold text-blue-600 dark:text-blue-400">0원</span>
                 </div>
             </div>
 
@@ -1172,29 +1214,76 @@
             return { rows, overallEfficiency: totalLiters > 0 ? totalDist / totalLiters : null };
         }
 
+        function getAvailableMonths() {
+            const set = new Set();
+            records.forEach(r => {
+                const m = (r.date || '').slice(0, 7);
+                if (/^\d{4}-\d{2}$/.test(m)) set.add(m);
+            });
+            return Array.from(set).sort((a, b) => b.localeCompare(a));
+        }
+
+        function populateMonthSelectors() {
+            const months = getAvailableMonths();
+            const kpiSel = document.getElementById('kpiPeriodSelect');
+            const filterSel = document.getElementById('filterMonth');
+            [
+                { el: kpiSel, allLabel: '전체' },
+                { el: filterSel, allLabel: '전체 월' }
+            ].forEach(({ el, allLabel }) => {
+                if (!el) return;
+                const prev = el.value || 'all';
+                el.innerHTML = `<option value="all">${allLabel}</option>` +
+                    months.map(m => `<option value="${m}">${m}</option>`).join('');
+                el.value = (prev === 'all' || months.includes(prev)) ? prev : 'all';
+            });
+        }
+
         // Renderers
         function renderKPIs() {
-            const totalSpent = records.reduce((s, r) => s + Number(r.totalCost || 0), 0);
-            const fuelRecords = records.filter(r => r.category === '주유');
+            const selectedPeriod = getVal('kpiPeriodSelect', 'all');
+            const isAll = selectedPeriod === 'all';
+            const scoped = isAll ? records : records.filter(r => (r.date || '').slice(0, 7) === selectedPeriod);
+
+            const badgeEl = document.getElementById('kpiScopeBadge');
+            if (badgeEl) badgeEl.textContent = isAll ? '전체 기준' : `${selectedPeriod} 기준`;
+
+            const totalSpent = scoped.reduce((s, r) => s + Number(r.totalCost || 0), 0);
+            const fuelRecords = scoped.filter(r => r.category === '주유');
             const fuelSpent = fuelRecords.reduce((s, r) => s + Number(r.totalCost || 0), 0);
             const totalLiters = fuelRecords.reduce((s, r) => s + Number(r.liters || 0), 0);
+
             document.getElementById('kpiTotalSpent').textContent = `${fmtNum(totalSpent)}원`;
-            document.getElementById('kpiTotalCount').textContent = `전체 ${records.length}건 기록`;
+            document.getElementById('kpiTotalCount').textContent = isAll ? `전체 ${scoped.length}건 기록` : `${selectedPeriod} ${scoped.length}건 기록`;
             document.getElementById('kpiTotalLiters').textContent = `${totalLiters.toFixed(1)} L`;
             document.getElementById('kpiFuelSpentSub').textContent = `주유비 ${fmtNum(fuelSpent)}원`;
+
             const priceRecords = fuelRecords.filter(r => Number(r.unitPrice) > 0);
             document.getElementById('kpiAvgUnitPrice').textContent = priceRecords.length > 0
                 ? `${fmtNum(Math.round(priceRecords.reduce((s, r) => s + Number(r.unitPrice), 0) / priceRecords.length))} 원/L` : `- 원/L`;
-            const odoAll = records.filter(r => Number(r.odometer) > 0).sort((a, b) => Number(b.odometer) - Number(a.odometer));
-            document.getElementById('kpiLatestOdo').textContent = odoAll.length > 0 ? `최근 주행거리: ${fmtNum(odoAll[0].odometer)} km` : `최근 주행거리: -`;
+
+            const odoScoped = scoped.filter(r => Number(r.odometer) > 0).sort((a, b) => Number(b.odometer) - Number(a.odometer));
+            document.getElementById('kpiLatestOdo').textContent = odoScoped.length > 0 ? `최근 주행거리: ${fmtNum(odoScoped[0].odometer)} km` : `최근 주행거리: -`;
+
             const { rows, overallEfficiency } = computeMonthlyEfficiency(records);
-            if (rows.length > 0) {
-                const latest = rows[rows.length - 1];
-                document.getElementById('kpiAvgEfficiency').textContent = `${latest.efficiency.toFixed(2)} km/L`;
-                document.getElementById('kpiEfficiencySub').textContent = `${latest.month} 풀주유 기준 (전체 ${overallEfficiency.toFixed(2)} km/L)`;
+            if (isAll) {
+                if (overallEfficiency !== null && rows.length > 0) {
+                    const latest = rows[rows.length - 1];
+                    document.getElementById('kpiAvgEfficiency').textContent = `${overallEfficiency.toFixed(2)} km/L`;
+                    document.getElementById('kpiEfficiencySub').textContent = `전체 풀주유 기준 (최근 ${latest.month}: ${latest.efficiency.toFixed(2)} km/L)`;
+                } else {
+                    document.getElementById('kpiAvgEfficiency').textContent = `- km/L`;
+                    document.getElementById('kpiEfficiencySub').textContent = `풀 주유 2건 이상 기준`;
+                }
             } else {
-                document.getElementById('kpiAvgEfficiency').textContent = `- km/L`;
-                document.getElementById('kpiEfficiencySub').textContent = `풀 주유 2건 이상 기준`;
+                const monthEff = rows.find(m => m.month === selectedPeriod);
+                if (monthEff) {
+                    document.getElementById('kpiAvgEfficiency').textContent = `${monthEff.efficiency.toFixed(2)} km/L`;
+                    document.getElementById('kpiEfficiencySub').textContent = `${selectedPeriod} 구간 ${fmtNum(monthEff.dist)}km ÷ ${monthEff.liters.toFixed(2)}L`;
+                } else {
+                    document.getElementById('kpiAvgEfficiency').textContent = `- km/L`;
+                    document.getElementById('kpiEfficiencySub').textContent = `${selectedPeriod} 완료된 풀주유 구간 없음`;
+                }
             }
         }
 
@@ -1229,8 +1318,27 @@
         function renderTable() {
             const q = getVal('searchInput').trim().toLowerCase();
             const cat = getVal('filterCategory', 'all');
-            const filtered = records.filter(r => (cat === 'all' || r.category === cat) && (!q || (r.station || '').toLowerCase().includes(q) || (r.memo || '').toLowerCase().includes(q)));
+            const month = getVal('filterMonth', 'all');
+            const filtered = records.filter(r =>
+                (cat === 'all' || r.category === cat) &&
+                (month === 'all' || (r.date || '').slice(0, 7) === month) &&
+                (!q || (r.station || '').toLowerCase().includes(q) || (r.memo || '').toLowerCase().includes(q))
+            );
             document.getElementById('historyCountLabel').textContent = `표시된 기록 ${filtered.length}건 (전체 ${records.length}건)`;
+
+            const sumTotal = filtered.reduce((s, r) => s + Number(r.totalCost || 0), 0);
+            const sumLiters = filtered.filter(r => r.category === '주유').reduce((s, r) => s + Number(r.liters || 0), 0);
+            const monthLabel = month === 'all' ? '전체 월' : month;
+            const catLabel = cat === 'all' ? '전체 카테고리' : cat;
+            document.getElementById('historySummaryFilterLabel').textContent = `${monthLabel} · ${catLabel}${q ? ` · "${q}"` : ''}`;
+            document.getElementById('historySummaryTotal').textContent = `${fmtNum(sumTotal)}원`;
+            const litersEl = document.getElementById('historySummaryLiters');
+            if (sumLiters > 0) {
+                litersEl.textContent = `주유량 ${sumLiters.toFixed(2)} L`;
+                litersEl.classList.remove('hidden');
+            } else {
+                litersEl.classList.add('hidden');
+            }
             const tbody = document.getElementById('historyTableBody');
             if (filtered.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="8" class="py-12 text-center text-slate-400">기록이 없습니다.</td></tr>`; return;
@@ -1286,27 +1394,54 @@
             const isDark = document.documentElement.classList.contains('dark');
             const textColor = isDark ? '#94a3b8' : '#64748b';
             const gridColor = isDark ? 'rgba(148,163,184,0.15)' : 'rgba(148,163,184,0.25)';
+            const selectedChartCat = getVal('monthlyChartCategory', 'all');
+            const chartSubEl = document.getElementById('monthlyChartSub');
+            const catColorMap = {
+                '주유': '#f59e0b',
+                '정비': '#3b82f6',
+                '자동차세': '#14b8a6',
+                '보험': '#8b5cf6',
+                '통행료': '#6366f1',
+                '기타': '#64748b'
+            };
             const monthsMap = {};
             records.forEach(r => {
                 const m = (r.date || '').slice(0, 7); if (!m) return;
-                if (!monthsMap[m]) monthsMap[m] = { fuel: 0, other: 0 };
-                if (r.category === '주유') monthsMap[m].fuel += Number(r.totalCost || 0);
-                else monthsMap[m].other += Number(r.totalCost || 0);
+                if (!monthsMap[m]) monthsMap[m] = { fuel: 0, other: 0, byCat: {} };
+                const cost = Number(r.totalCost || 0);
+                if (r.category === '주유') monthsMap[m].fuel += cost;
+                else monthsMap[m].other += cost;
+                monthsMap[m].byCat[r.category] = (monthsMap[m].byCat[r.category] || 0) + cost;
             });
             const months = Object.keys(monthsMap).sort().slice(-6);
             const ctx1 = document.getElementById('monthlyChart').getContext('2d');
             if (monthlyChart) monthlyChart.destroy();
-            monthlyChart = new Chart(ctx1, {
-                type: 'bar',
-                data: {
-                    labels: months.length ? months : ['기록 없음'],
-                    datasets: [
-                        { label: '주유비', data: months.length ? months.map(m => monthsMap[m].fuel) : [0], backgroundColor: '#3b82f6', borderRadius: 6 },
-                        { label: '일반 유지비', data: months.length ? months.map(m => monthsMap[m].other) : [0], backgroundColor: '#94a3b8', borderRadius: 6 }
-                    ]
-                },
-                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: textColor } } }, scales: { x: { stacked: true, ticks: { color: textColor }, grid: { display: false } }, y: { stacked: true, ticks: { color: textColor, callback: v => fmtNum(v) }, grid: { color: gridColor } } } }
-            });
+            if (selectedChartCat === 'all') {
+                if (chartSubEl) chartSubEl.textContent = '최근 6개월 주유비 및 일반 유지비 추이';
+                monthlyChart = new Chart(ctx1, {
+                    type: 'bar',
+                    data: {
+                        labels: months.length ? months : ['기록 없음'],
+                        datasets: [
+                            { label: '주유비', data: months.length ? months.map(m => monthsMap[m].fuel) : [0], backgroundColor: '#3b82f6', borderRadius: 6 },
+                            { label: '일반 유지비', data: months.length ? months.map(m => monthsMap[m].other) : [0], backgroundColor: '#94a3b8', borderRadius: 6 }
+                        ]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: textColor } } }, scales: { x: { stacked: true, ticks: { color: textColor }, grid: { display: false } }, y: { stacked: true, ticks: { color: textColor, callback: v => fmtNum(v) }, grid: { color: gridColor } } } }
+                });
+            } else {
+                if (chartSubEl) chartSubEl.textContent = `최근 6개월 [${selectedChartCat}] 지출 추이`;
+                monthlyChart = new Chart(ctx1, {
+                    type: 'bar',
+                    data: {
+                        labels: months.length ? months : ['기록 없음'],
+                        datasets: [
+                            { label: selectedChartCat, data: months.length ? months.map(m => monthsMap[m].byCat[selectedChartCat] || 0) : [0], backgroundColor: catColorMap[selectedChartCat] || '#3b82f6', borderRadius: 6 }
+                        ]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: textColor } } }, scales: { x: { ticks: { color: textColor }, grid: { display: false } }, y: { ticks: { color: textColor, callback: v => fmtNum(v) }, grid: { color: gridColor } } } }
+                });
+            }
             const catMap = {};
             records.forEach(r => { catMap[r.category] = (catMap[r.category] || 0) + Number(r.totalCost || 0); });
             const catLabels = Object.keys(catMap);
@@ -1324,8 +1459,11 @@
             renderEfficiencySection();
         }
 
-        function renderAll() { renderKPIs(); renderTable(); renderCharts(); }
+        function renderAll() { populateMonthSelectors(); renderKPIs(); renderTable(); renderCharts(); }
+        document.getElementById('kpiPeriodSelect').addEventListener('change', renderKPIs);
+        document.getElementById('monthlyChartCategory').addEventListener('change', renderCharts);
         document.getElementById('searchInput').addEventListener('input', renderTable);
+        document.getElementById('filterMonth').addEventListener('change', renderTable);
         document.getElementById('filterCategory').addEventListener('change', renderTable);
 
         // CSV & JSON Backup/Restore
